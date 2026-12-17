@@ -11,7 +11,7 @@ Predicts how long a food order will take **at the moment it is placed**, returns
 ![XGBoost](https://img.shields.io/badge/model-XGBoost-2a78d6)
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
-[![tests](https://github.com/akphp7/DeliverIQ-Leakage-Aware-Food-Delivery-ETA-Prediction-Serving-System/actions/workflows/tests.yml/badge.svg)](https://github.com/akphp7/DeliverIQ-Leakage-Aware-Food-Delivery-ETA-Prediction-Serving-System/actions/workflows/tests.yml)
+[![tests](https://github.com/akphp7/DeliverIQ/actions/workflows/tests.yml/badge.svg)](https://github.com/akphp7/DeliverIQ/actions/workflows/tests.yml)
 
 </div>
 
@@ -270,7 +270,7 @@ Example request and response: [docs/API.md](docs/API.md).
 Requires Python 3.11+.
 
 ```bash
-git clone https://github.com/akphp7/DeliverIQ-Leakage-Aware-Food-Delivery-ETA-Prediction-Serving-System.git
+git clone https://github.com/akphp7/DeliverIQ.git
 cd DeliverIQ-Leakage-Aware-Food-Delivery-ETA-Prediction-Serving-System
 
 python -m venv .venv
