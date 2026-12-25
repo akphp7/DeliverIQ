@@ -150,7 +150,7 @@ function controls() {
 }
 
 /* ---------- engineering view ---------- */
-const bars = (rows, max, unit, dp = 0) => `<div class="bars">${rows.map(([label, v, us]) => `<span>${label}</span><span class="b${us ? " us" : ""}"><i style="width:${v / max * 72}%"></i>${v.toFixed(dp)}${unit}</span>`).join("")}</div>`;
+const bars = (rows, max, unit, dp = 0) => `<div class="bars">${rows.map(([label, v, us]) => `<span>${label}</span><span class="b${us ? " us" : ""}"><i style="--v:${v / max}"></i>${v.toFixed(dp)}${unit}</span>`).join("")}</div>`;
 const table = (head, rows) => `<details><summary>Show the table</summary><div class="scroll"><table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></div></details>`;
 const block = (title, text, figs) => `<section class="case"><div><h2>${title}</h2>${text}</div><div>${figs.map(([h, f]) => `<div class="fig"><h3>${h}</h3>${f}</div>`).join("")}</div></section>`;
 
@@ -176,7 +176,7 @@ function ageSteps() {
   ${[20, 25, 30, 35, 39].map(a => `<text x="${x(a)}" y="194" text-anchor="middle">${a}</text>`).join("")}
   <path d="${line(p.filter(q => q[0] < 30))}" fill="none" stroke="var(--go)" stroke-width="2"/><path d="${line(p.filter(q => q[0] >= 30))}" fill="none" stroke="var(--go)" stroke-width="2"/>
   ${p.map(([a, v]) => `<g class="hov" data-tip="Age ${a}: ${v.toFixed(1)} minutes on average"><rect x="${x(a) - 13}" y="10" width="26" height="165" fill="transparent"/><circle cx="${x(a)}" cy="${y(v)}" r="4" fill="var(--go)" stroke="var(--ground)" stroke-width="2"/></g>`).join("")}
-  <text class="v" x="${x(24.5)}" y="${y(23) + 26}" text-anchor="middle">about 23 min</text><text class="v" x="${x(34.5)}" y="${y(29.5) - 14}" text-anchor="middle">about 29.5 min</text></svg>`
+  <text class="v" x="${x(24.5)}" y="${y(21.3)}" text-anchor="middle">about 23 min</text><text class="v" x="${x(34.5)}" y="${y(29.5) - 16}" text-anchor="middle">about 29.5 min</text></svg>`
     + table(["Rider age", "Average minutes"], p.map(([a, v]) => [a, v.toFixed(2)]));
 }
 function engineering() {

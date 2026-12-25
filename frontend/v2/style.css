@@ -87,8 +87,8 @@ pre{background:var(--sheet);border:1px solid var(--line);border-radius:8px;paddi
 .fig h3{font:600 16px/1.3 var(--body);margin:0 0 10px}
 .fig+.fig{margin-top:26px}
 .bars{display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:8px 14px;align-items:center;font-size:15px}
-.bars .b{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
-.bars .b i{height:18px;background:var(--other);border-radius:0 4px 4px 0;min-width:3px;flex:none}
+.bars .b{white-space:nowrap;display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.bars .b i{height:18px;width:calc(var(--v)*var(--full,72%));background:var(--other);border-radius:0 4px 4px 0;min-width:3px;flex:none}
 .bars .b.us i{background:var(--go)}
 .fig svg{width:100%;height:auto;display:block;overflow:visible}
 .fig svg text{font:400 13px var(--body);fill:var(--ink2);font-variant-numeric:tabular-nums}
@@ -106,3 +106,4 @@ th,td{text-align:right;padding:5px 16px 5px 0;border-bottom:1px solid var(--line
   .answer{min-height:0}.links{margin-left:0;width:100%}.why li{grid-template-columns:112px 1fr 68px}.conditions,.answer,.plot{padding-inline:16px}
 }
 @media (prefers-reduced-motion:no-preference){.scale .band,.scale .tick,.why .bar i{transition:left .15s,width .15s}}
+@media (max-width:560px){.fig svg text{font-size:20px}.bars{--full:56%}.fig svg{margin-top:14px}}
