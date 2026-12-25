@@ -7,7 +7,8 @@ import sys
 import time
 
 from pipelines import (p0_data_fixes, p1_evaluation, p2_models, p3_statistics,
-                       p4_sql_features, p5_production, p6_paper_benchmark)
+                       p4_sql_features, p5_fast_path, p5_production,
+                       p6_paper_benchmark)
 
 
 def main():
@@ -18,6 +19,7 @@ def main():
              ("Phase 3", p3_statistics.main),
              ("Phase 4", p4_sql_features.main),
              ("Phase 5", p5_production.main),
+             ("Phase 5, fast path", p5_fast_path.main),
              ("Phase 6", p6_paper_benchmark.main)]
     for name, fn in steps:
         t = time.time()

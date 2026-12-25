@@ -71,6 +71,9 @@ def main():
     trc = clean.iloc[tr]
     fb = {"global_median": float(trc[config.TARGET].median()),
           "median_by_traffic": trc.groupby("traffic")[config.TARGET].median().astype(float).to_dict()}
+    # an honest 80% range for the fallback itself: +/- 6 min only covered 55% of test orders
+    rule = trc["traffic"].map(fb["median_by_traffic"]).astype(float).fillna(fb["global_median"])
+    fb["half_width_80"] = round(float(np.quantile((trc[config.TARGET] - rule).abs(), 0.8)), 1)
     save_json(fb, config.model_dir() / "fallback.json")
     print(fb)
 

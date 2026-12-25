@@ -7,18 +7,28 @@ The v1 API (api/main.py, port 8001) is unchanged.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from functools import lru_cache
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, field_validator
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from deliveriq import config
+from deliveriq.api.fast import haversine_km, in_india, parse_hhmm
+from deliveriq.api.ops import OpsMiddleware
 from deliveriq.api.service import MODEL_VERSION, ETAService, OrderInput
 
 app = FastAPI(title="DeliverIQ ETA API v2", version="2.0.0",
               description="Order-time ETA with an 80% range and the top reasons.")
+
+UI_DIR = config.ROOT / "frontend" / "v2"
+app.add_middleware(OpsMiddleware)
+app.mount("/static", StaticFiles(directory=UI_DIR), name="static")
+
+MAX_PLAUSIBLE_KM = 100.0
 
 TRAFFIC = {"Low", "Medium", "High", "Jam"}
 WEATHER = {"Sunny", "Cloudy", "Fog", "Windy", "Stormy", "Sandstorms"}
@@ -58,6 +68,46 @@ class OrderRequest(BaseModel):
         return v
 
 
+    @field_validator("order_date")
+    @classmethod
+    def _date(cls, v):
+        try:
+            datetime.strptime(v, "%d-%m-%Y")
+        except ValueError:
+            raise ValueError("not a real calendar date (DD-MM-YYYY)")
+        return v
+
+    @field_validator("time_ordered")
+    @classmethod
+    def _time(cls, v):
+        if parse_hhmm(v) != parse_hhmm(v):
+            raise ValueError("not a real clock time (HH:MM)")
+        return v
+
+    @model_validator(mode="after")
+    def _locations(self):
+        """Reject wrong coordinates, but let a missing restaurant through.
+
+        (0, 0) is how the dataset records a missing restaurant (3,640 rows). The
+        service repairs it with the city centre, so it is not an error here.
+        """
+        r = (self.restaurant_latitude, self.restaurant_longitude)
+        d = (self.delivery_latitude, self.delivery_longitude)
+        if r == (0, 0):
+            if not in_india(*d) and max(abs(d[0]), abs(d[1])) > 1:
+                raise ValueError("delivery location is outside India")
+            return self
+        if not in_india(*r):
+            raise ValueError("restaurant is outside India; send (0, 0) if it is unknown")
+        if not in_india(*d):
+            raise ValueError("delivery location is outside India")
+        km = haversine_km(*r, *d)
+        if km > MAX_PLAUSIBLE_KM:
+            raise ValueError(f"restaurant and customer are {km:.0f} km apart, "
+                             f"which is not a food delivery")
+        return self
+
+
 class Reason(BaseModel):
     factor: str
     minutes: float
@@ -65,7 +115,7 @@ class Reason(BaseModel):
 
 class ETAResponse(BaseModel):
     eta_minutes: float
-    eta_range_80: list[float]
+    eta_range_80: Optional[list[float]]   # null when the order is outside the trained range
     top_reasons: list[Reason]
     baseline_minutes: float
     warnings: list[str]
@@ -76,27 +126,43 @@ class ETAResponse(BaseModel):
 
 @lru_cache(maxsize=1)
 def service() -> ETAService:
-    if not (config.MODEL_DIR / "final_bundle.joblib").exists():
-        raise RuntimeError("models/v2/final_bundle.joblib missing: run python -m pipelines.p2_models")
     return ETAService()
+
+
+def _to_input(req: OrderRequest) -> OrderInput:
+    order = OrderInput(**req.model_dump())
+    if (order.restaurant_latitude, order.restaurant_longitude) == (0, 0) \
+            and in_india(order.delivery_latitude, order.delivery_longitude):
+        # Restaurant unknown, customer known. The dataset stores an offset from the
+        # restaurant in this case; a real position is not an offset, so the distance
+        # is unknown and the model uses its trained default.
+        order.delivery_latitude = order.delivery_longitude = float("nan")
+    return order
+
+
+def _note(request: Request, results: list[dict]) -> None:
+    """Fields added to this request's log line."""
+    request.state.log = {"orders": len(results), "source": results[0]["source"],
+                         "warnings": sum(len(r["warnings"]) for r in results)}
 
 
 @app.get("/", include_in_schema=False)
 def home():
-    return FileResponse(config.ROOT / "frontend" / "v2" / "index.html")
+    return FileResponse(UI_DIR / "index.html")
 
 
 @app.get("/health")
 def health():
-    try:
-        service()
-        return {"status": "ok", "model_version": MODEL_VERSION}
-    except Exception as exc:
-        raise HTTPException(503, f"model not loaded: {exc}")
+    """200 while the service can answer. `degraded` means fallback answers only."""
+    err = service().load_error
+    return {"status": "degraded" if err else "ok", "model_version": MODEL_VERSION,
+            **({"error": err} if err else {})}
 
 
 @app.get("/model-info")
 def model_info():
+    if service().load_error:
+        raise HTTPException(503, "model not loaded; predictions use the fallback")
     b = service().bundle
     return {"model_version": MODEL_VERSION, "point_model": b["point_model_name"],
             "params": b["xgb_params"], "train_period": b["train_period"],
@@ -106,12 +172,17 @@ def model_info():
 
 
 @app.post("/v2/predict", response_model=ETAResponse)
-def predict(req: OrderRequest):
-    return service().predict([OrderInput(**req.model_dump())])[0]
+def predict(req: OrderRequest, request: Request, explain: bool = True):
+    """One order. `?explain=false` skips the SHAP reasons, the slowest step."""
+    result = service().predict_one(_to_input(req), explain=explain)
+    _note(request, [result])
+    return result
 
 
 @app.post("/v2/predict/batch", response_model=list[ETAResponse])
-def predict_batch(reqs: list[OrderRequest]):
+def predict_batch(reqs: list[OrderRequest], request: Request):
     if not reqs or len(reqs) > 500:
         raise HTTPException(422, "send between 1 and 500 orders")
-    return service().predict([OrderInput(**r.model_dump()) for r in reqs])
+    results = service().predict([_to_input(r) for r in reqs])
+    _note(request, results)
+    return results
