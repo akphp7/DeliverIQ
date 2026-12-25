@@ -3,60 +3,98 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DeliverIQ: food delivery ETA</title>
-<meta name="description" content="Predicts delivery time at checkout, with a calibrated range and reasons.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230a7560'/%3E%3Cpath d='M16 8v8l6 4' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="only light">
+<title>DeliverIQ: food delivery time</title>
+<meta name="description" content="Estimates food delivery time at checkout, with a likely range and the reasons.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230b7a5e'/%3E%3Cpath d='M16 8v8l6 4' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="top">
+<header class="top"><div class="in">
   <div class="brand">DeliverIQ</div>
-  <div class="tabs" role="tablist" aria-label="Views">
-    <button role="tab" id="tab-try" aria-controls="try" aria-selected="true">Try it</button>
-    <button role="tab" id="tab-eng" aria-controls="eng" aria-selected="false" tabindex="-1">Engineering</button>
+  <div class="tabs" role="tablist" aria-label="Pages">
+    <button role="tab" id="tab-try" aria-controls="try" aria-selected="true">Estimate</button>
+    <button role="tab" id="tab-how" aria-controls="how" aria-selected="false" tabindex="-1">How it works</button>
+    <button role="tab" id="tab-eng" aria-controls="eng" aria-selected="false" tabindex="-1">Results</button>
   </div>
-  <div class="links"><span id="health" class="health">Connecting</span><a href="/docs">API docs</a><a href="https://github.com/akphp7/DeliverIQ">GitHub</a></div>
-</header>
+  <div class="links"><span id="health" class="health">Connecting</span><a href="/docs">API docs</a><a href="https://github.com/akphp7/DeliverIQ">Code</a></div>
+</div></header>
 
 <main id="try" role="tabpanel" aria-labelledby="tab-try">
-  <h1>How long will this order take?</h1>
-  <p class="lede">The model sees only what is known at checkout. Drag the customer, or change the conditions.</p>
-  <div class="scenarios" id="scenarios" role="group" aria-label="Example orders"></div>
-
-  <div class="bench">
-    <section class="plot" aria-label="Restaurant and customer">
-      <div class="plot-head">
-        <label>City <select id="city"></select></label>
-        <output id="km" class="km"></output>
-      </div>
-      <svg id="map" viewBox="-30 -30 60 60" role="group" aria-label="City plot in kilometres"></svg>
-      <p class="key"><span><i class="k-rest"></i>Restaurant (click another to switch)</span><span><i class="k-cust"></i>Customer (drag, or arrow keys)</span><span><i class="k-train"></i>Where every training customer sits</span></p>
-    </section>
-
-    <section class="answer" aria-live="polite" aria-label="Prediction">
-      <div id="answer"></div>
-    </section>
-
-    <form class="conditions" id="form" aria-label="Order conditions">
-      <label class="wide">Order time <output id="timeOut"></output><input type="range" id="time" min="0" max="1435" step="5"></label>
-      <label>Traffic <select id="traffic"><option value="">Unknown</option><option>Low</option><option>Medium</option><option>High</option><option>Jam</option></select></label>
-      <label>Weather <select id="weather"><option value="">Unknown</option><option>Sunny</option><option>Cloudy</option><option>Fog</option><option>Windy</option><option>Stormy</option><option>Sandstorms</option></select></label>
-      <label>Other orders on this trip <select id="multi"><option value="">Unknown</option><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
-      <label>Vehicle condition <select id="vehicle"><option value="">Unknown</option><option value="0">0, lowest</option><option>1</option><option>2</option><option value="3">3, highest</option></select></label>
-      <label>Rider age <input type="number" id="age" min="18" max="70" placeholder="Unknown"></label>
-      <label>Rider rating <input type="number" id="rating" min="1" max="5" step="0.1" placeholder="Unknown"></label>
-      <label>Order date <input type="date" id="date"></label>
-      <label>Festival <select id="festival"><option>No</option><option>Yes</option></select></label>
-    </form>
+  <h1>How long will this delivery take?</h1>
+  <p class="lede">Change anything about the order and the estimate updates straight away. It uses only what is known when the customer checks out.</p>
+  <div class="examples">
+    <div role="group" aria-labelledby="ex1"><span id="ex1">Start from</span><span class="chips" data-set="normal"></span></div>
+    <div role="group" aria-labelledby="ex2"><span id="ex2">Try to break it</span><span class="chips" data-set="hard"></span></div>
   </div>
-  <details class="raw"><summary>Request and response</summary><pre id="raw"></pre></details>
+
+  <div class="desk">
+    <form class="inputs" id="form" aria-label="Order details">
+      <section>
+        <h2>Where is it going?</h2>
+        <div class="where">
+          <svg id="map" viewBox="-29 -29 58 58" role="group" aria-label="Map: drag the customer"></svg>
+          <div class="fields">
+            <label class="field"><span>City</span><select id="city"></select></label>
+            <div class="field"><label for="km"><span>Distance</span></label><output id="kmOut"></output><input type="range" id="km" min="1" max="27" step="0.5"></div>
+            <p class="hint" id="kmHint"></p>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h2>What are the conditions?</h2>
+        <div class="field"><label for="time"><span>Order time</span></label><output id="timeOut"></output><input type="range" id="time" min="0" max="1435" step="5"></div>
+        <div data-seg="traffic"></div>
+        <div data-seg="weather"></div>
+      </section>
+      <section>
+        <h2>Who is delivering?</h2>
+        <div class="pair">
+          <div class="field"><label for="rating"><span>Rider rating</span></label><output id="ratingOut"></output><input type="range" id="rating" min="2.5" max="5" step="0.1"></div>
+          <div class="field"><label for="age"><span>Rider age</span></label><output id="ageOut"></output><input type="range" id="age" min="20" max="39" step="1"></div>
+        </div>
+        <label class="tick"><input type="checkbox" id="norider"> Rider not assigned yet</label>
+        <div class="pair">
+          <div data-seg="multi"></div>
+          <div data-seg="vehicle"></div>
+        </div>
+        <div class="pair">
+          <label class="field"><span>Date</span><input type="date" id="date"></label>
+          <div data-seg="festival"></div>
+        </div>
+      </section>
+    </form>
+
+    <aside class="answer" aria-label="Estimate">
+      <div id="answer"></div>
+      <div class="moves"><button type="button" id="undo" disabled>Undo last change</button><button type="button" id="reset">Start again</button></div>
+    </aside>
+  </div>
+
+  <section class="sheet whatif">
+    <h2>What if one thing changed?</h2>
+    <p class="lede">Pick a detail. Everything else in your order stays the same. Click the chart to use that value.</p>
+    <div class="chips" id="factors" role="group" aria-label="Detail to change"></div>
+    <div id="sweep" class="sweep"></div>
+  </section>
+
+  <details class="raw"><summary>For developers: the request and the response</summary>
+    <div class="moves"><button type="button" id="copy">Copy as cURL</button></div><pre id="raw"></pre></details>
+</main>
+
+<main id="how" role="tabpanel" aria-labelledby="tab-how" hidden>
+  <h1>What happens to an order</h1>
+  <p class="lede">Follow the order from the Estimate page through each step. The values shown are the ones you set there.</p>
+  <div class="guide" id="steps"></div>
 </main>
 
 <main id="eng" role="tabpanel" aria-labelledby="tab-eng" hidden>
-  <h1>What was built, and how it was checked</h1>
-  <p class="lede">Every figure here is read from the result tables saved in the repository.</p>
-  <div id="evidence"></div>
+  <h1>Does it work?</h1>
+  <p class="lede">Pick a question. The numbers come from the result tables saved with the code.</p>
+  <div class="guide" id="evidence"></div>
 </main>
+
+<div class="dock" id="dock" aria-hidden="true"></div>
 <div id="tip" role="status" hidden></div>
 <script src="/static/app.js"></script>
 </body>
