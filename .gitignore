@@ -14,7 +14,3 @@ Thumbs.db
 
 # Intermediate artifacts (re-created by `python -m pipelines.p0_data_fixes`)
 models/v2/phase0_xgb.joblib
-
-# Docker (image build not yet verified — excluded until confirmed working)
-Dockerfile
-.dockerignore

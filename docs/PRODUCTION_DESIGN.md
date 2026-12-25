@@ -10,7 +10,7 @@ where marked *(built)*.
 
 | Requirement | Target | DeliverIQ today |
 |---|---|---|
-| ETA shown when the customer places the order | p99 latency < 100 ms per request | 38 ms (no reasons), 65 ms (with SHAP reasons), single process *(built, measured)* |
+| ETA shown when the customer places the order | p99 latency < 100 ms per request | p99 8 ms (no reasons), 53 ms (with reasons), one client, single process *(built, measured)* |
 | Show a range, not just a number | 80% of orders inside the range | CQR 80% range, 80.5% coverage on test days *(built)* |
 | Explain the ETA (support / ops) | top 3 reasons | grouped SHAP *(built)* |
 | Never fail silently | fallback answer if the model is down | median-by-traffic table *(built)* |
@@ -77,7 +77,7 @@ In production this is what a feature store guarantees.
 ## 5. Serving
 
 - Stateless ETA service behind a load balancer; model loaded once per worker.
-- XGBoost inference is cheap (about 1 ms per order). SHAP reasons cost more, so compute them
+- XGBoost inference is cheap (about 3 ms per order for the three models). SHAP reasons cost more, so compute them
   asynchronously or only for support tools, not for every checkout call.
 - Batch scoring for listing pages (many restaurants at once) with a short cache
   (restaurant × area × 5-minute bucket).
@@ -85,9 +85,8 @@ In production this is what a feature store guarantees.
   The CQR model does this automatically (unknown traffic → 18-minute range instead of 10).
 - **Fallback chain:** model → median-by-traffic-and-city table *(built)* → static city median.
 - Deploy new models in **shadow mode** first (predict, log, don't show), then A/B test.
-- Model latency here *(measured)*: p50 38 ms per single call without SHAP, 65 ms with SHAP,
-  11 ms per order in a batch of 100 — all in pure Python with pandas preprocessing. A
-  production path would drop pandas from the hot path.
+- Model latency here *(measured)*: p50 4.8 ms per HTTP request without SHAP and 37 ms with it, on
+  the single-order path that avoids pandas *(built)*; 11 ms per order in a pandas batch of 100.
 
 ## 6. Monitoring
 

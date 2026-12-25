@@ -12,7 +12,8 @@ Every headline number in this repository, with the file it comes from. Re-runnin
 | Within ±5 min / late > 5 min / early > 5 min | 81.3% / 9.8% / 8.9% | same |
 | Linear Regression MAE | 4.755 min | same |
 | 80% CQR range coverage / mean width | 80.5% / 10.3 min | `outputs/v2/phase2/interval_coverage.csv` |
-| API latency (single order with reasons, p50) | ~65 ms | `outputs/v2/phase5/latency.csv` |
+| API latency, single order over HTTP (p50) | 4.8 ms; 37 ms with reasons | `outputs/v2/phase5/fast_path_http.csv` |
+| Same request on the original pandas path | 77 ms with reasons | `outputs/v2/phase5/fast_path_http.csv` |
 | Tests | 33 passed | `python -m pytest tests` |
 
 ## Phase 0 — data repair (random 80/20 split, 9,117 test orders)

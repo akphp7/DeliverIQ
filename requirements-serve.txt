@@ -1,0 +1,12 @@
+# Runtime dependencies of the API image only. Training and tests use requirements.txt.
+# scikit-learn and xgboost must match the versions that saved models/v2/final_bundle.joblib.
+# xgboost-cpu is the same library without the GPU packages (a much smaller image).
+pandas>=2.2,<4
+numpy>=2.0
+scikit-learn==1.8.0
+xgboost-cpu==3.2.0
+shap>=0.51
+joblib>=1.3
+fastapi>=0.110
+uvicorn[standard]>=0.27
+pydantic>=2.5

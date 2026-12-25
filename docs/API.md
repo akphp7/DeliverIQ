@@ -14,19 +14,23 @@ uvicorn deliveriq.api.app:app --port 8002
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/health` | `{"status": "ok", "model_version": ...}`; 503 if the model cannot load |
+| GET | `/health` | `status` is `ok`, or `degraded` when the model file cannot be loaded and only the fallback answers |
 | GET | `/model-info` | Model name, parameters, training period, test metrics, interval method, feature lists |
-| POST | `/v2/predict` | One order → ETA, 80% range, top-3 reasons, warnings |
-| POST | `/v2/predict/batch` | List of 1–500 orders → list of responses |
+| POST | `/v2/predict` | One order → ETA, 80% range, top-3 reasons, warnings (fast path) |
+| POST | `/v2/predict?explain=false` | The same without reasons, which are the slowest step |
+| POST | `/v2/predict/batch` | List of 1–500 orders → list of responses (reference path) |
+
+Both paths give the same answers; see [Fast path](METHODOLOGY.md#fast-path-for-single-orders). Each client is limited
+to 300 requests a minute (`RATE_LIMIT_PER_MIN`), then receives HTTP 429.
 
 ## Request body (`/v2/predict`)
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `restaurant_latitude`, `restaurant_longitude` | float | yes | (0, 0) is accepted and replaced by the city centre |
-| `delivery_latitude`, `delivery_longitude` | float | yes | |
-| `order_date` | string | yes | `DD-MM-YYYY` |
-| `time_ordered` | string | yes | `HH:MM` |
+| `restaurant_latitude`, `restaurant_longitude` | float | yes | in India; (0, 0) means unknown |
+| `delivery_latitude`, `delivery_longitude` | float | yes | in India, at most 100 km from the restaurant |
+| `order_date` | string | yes | `DD-MM-YYYY`, a real date |
+| `time_ordered` | string | yes | `HH:MM`, a real time |
 | `city_code` | string | no | e.g. `BANG`; used when restaurant coordinates are invalid |
 | `delivery_person_age` | float | no | 18–70 |
 | `delivery_person_rating` | float | no | 1–5 |
@@ -88,11 +92,11 @@ Response:
 | Field | Meaning |
 |---|---|
 | `eta_minutes` | Point prediction (tuned XGBoost), at least 1 minute |
-| `eta_range_80` | Conformalized quantile range; about 80% of orders fall inside |
+| `eta_range_80` | Conformalized quantile range; about 80% of orders fall inside. `null` beyond the trained distance |
 | `top_reasons` | Three largest SHAP contributions, grouped by feature; minutes added (+) or removed (−) versus `baseline_minutes` |
 | `baseline_minutes` | Average model prediction (SHAP expected value) |
 | `warnings` | Data-quality notes that affect the estimate |
-| `source` | `model`, or `fallback` if the model raised an error |
+| `source` | `model`, or `fallback` if the model failed or could not be loaded |
 | `latency_ms` | Service time for this request (varies by machine) |
 
 ## Same order with traffic and rider rating unknown
@@ -121,9 +125,10 @@ Response:
 | `traffic unknown: range widened` | `road_traffic_density` is null |
 | `weather unknown` | `weather_conditions` is null |
 | `rider profile missing or invalid` | age or rating missing, or a placeholder profile |
-| `restaurant location invalid: city centre used` | restaurant coordinates outside India, e.g. (0, 0) |
+| `restaurant location invalid` | restaurant sent as (0, 0); the city centre is used when the delivery fields hold an offset, as in the dataset |
 | `distance unknown` | distance could not be computed |
 | `low confidence: wide range` | range wider than 15 minutes |
+| `distance … is beyond the 21 km …` | longer than any training delivery; the ETA is probably too low and no range is given |
 
 ## Errors
 
@@ -139,12 +144,19 @@ A batch outside 1–500 orders also returns 422.
 
 ## Fallback
 
-If prediction fails (for example a corrupted model file), the service answers with the
-training-period median for the order's traffic level (Low 20, Medium 26, High 27, Jam 31 min,
-otherwise 26), a ±6 minute range and `source: "fallback"` instead of an error.
-The table is `models/v2/fallback.json`, written by `pipelines/p5_production.py`.
+If the model file cannot be loaded, or prediction fails for one request, the service answers with
+the training-period median for the order's traffic level (Low 20, Medium 26, High 27, Jam 31 min,
+otherwise 26) and `source: "fallback"` instead of an error. Its range is ±11 minutes, the distance
+that held 80% of training orders. Both cases are covered by tests. The table is
+`models/v2/fallback.json`, written by `pipelines/p5_production.py`.
+
+## Request log
+
+Every `/v2/` request prints one JSON line to stdout: time, path, status, latency, number of orders,
+`source` and number of warnings. Fallback rate and latency percentiles can be computed from it.
+Order details are not logged.
 
 ## Known limitation
 
-The model has seen deliveries up to about 21 km. Tree models do not extrapolate, so any longer
-distance receives the same ETA as ~22 km. The API does not yet reject out-of-range distances.
+The longest training delivery is 20.97 km. Tree models do not extrapolate: 21 km and 93 km receive
+the same ETA. The API therefore warns beyond 21 km and withholds the range.

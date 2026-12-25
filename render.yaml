@@ -1,0 +1,9 @@
+# Render blueprint: New > Blueprint > pick this repository.
+services:
+  - type: web
+    name: deliveriq
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass     # deploy only when the tests workflow is green

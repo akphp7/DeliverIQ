@@ -1,0 +1,7 @@
+**
+!requirements-serve.txt
+!deliveriq/
+!frontend/v2/
+!models/v2/final_bundle.joblib
+!models/v2/fallback.json
+**/__pycache__/
