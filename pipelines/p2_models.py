@@ -148,9 +148,10 @@ def main():
     slo, shi = sc80.interval(xgb_ct_test)
     seg = pd.DataFrame({"traffic": d_ct["c_te"]["traffic"].fillna("Missing").to_numpy(),
                         "distance_bucket": distance_bucket(d_ct["c_te"]["distance_km"]).astype(str).to_numpy(),
+                        "festival": d_ct["c_te"]["festival"].fillna("Missing").to_numpy(),
                         "y": d_ct["y_te"], "cqr_lo": lo80, "cqr_hi": hi80, "sc_lo": slo, "sc_hi": shi})
     seg_rows = []
-    for col in ["traffic", "distance_bucket"]:
+    for col in ["traffic", "distance_bucket", "festival"]:
         for key, g in seg.groupby(col):
             seg_rows.append({"segment": col, "value": key, "n": len(g),
                              "split_cov_pct": ((g.y >= g.sc_lo) & (g.y <= g.sc_hi)).mean() * 100,

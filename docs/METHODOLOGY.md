@@ -58,7 +58,7 @@ RF and XGBoost hyperparameters are unchanged from v1, so the differences below c
 | Random Forest | 3.17 | **3.14** | 3.95 | 0.823 | 6.29 | 81.0% | 9.4% | 1.93 |
 | XGBoost | 3.19 | 3.19 | 4.02 | 0.817 | 6.42 | 80.0% | 11.6% | 2.40 |
 
-**Leakage demo (XGBoost).** The v1-style history feature correlates 0.109 with each row's own pickup delay; the out-of-fold version correlates 0.001. Test MAE barely moves (3.15 leaky vs 3.19 out-of-fold) because prep time has no link to delivery time in this data. The lesson for the interview is the mechanism, not the size: with real data, where prep time matters, this leak would inflate training performance.
+**Leakage demo (XGBoost).** The v1-style history feature correlates 0.109 with each row's own pickup delay; the out-of-fold version correlates 0.001. Test MAE barely moves (3.15 leaky vs 3.19 out-of-fold) because prep time has no link to delivery time in this data. What matters is the mechanism, not the size: with real data, where prep time matters, this leak would inflate training performance.
 
 **Segment errors (v2 XGBoost, MAE min):**
 
@@ -167,7 +167,7 @@ The final model is a tuned XGBoost: 3.13 min MAE and R² 0.832 on the last 9 day
 | Tuned XGB − XGB v1 settings | −0.027 | \[−0.037, −0.015\] | \[−0.036, −0.016\] |
 | Blend − tuned XGB | −0.008 | \[−0.012, −0.003\] | \[−0.012, −0.004\] |
 
-**Decision: serve tuned XGBoost alone.** The blend is statistically better but only by 0.008 min (half a second per order). It would add a 250-tree Random Forest to every request, double latency and memory, and make SHAP explanations harder. In an interview: "significant is not the same as worth it."
+**Decision: serve tuned XGBoost alone.** The blend is statistically better but only by 0.008 min (half a second per order). It would add a 250-tree Random Forest to every request, double latency and memory, and make SHAP explanations harder. Statistically significant is not the same as worth serving.
 
 ### 3. ETA ranges (prediction intervals)
 
@@ -265,7 +265,7 @@ Traffic (+9.9 min Jam vs Low), distance (+8.5 min for over 10 km) and festivals 
 | 15–19 | Medium |
 | 19–22 | Jam |
 
-Peak hour vs traffic: Cramér's V = 0.77. Every Jam order is at peak, so "peak vs off-peak within Jam" cannot be computed. In the regression the peak coefficient **flips sign** (−1.4 min) once traffic is controlled: the raw +5 min is almost entirely traffic. Real traffic would come from a maps API and vary independently of the clock; here it is a label derived from time. This is a good interview example of confounding and Simpson-style reversal.
+Peak hour vs traffic: Cramér's V = 0.77. Every Jam order is at peak, so "peak vs off-peak within Jam" cannot be computed. In the regression the peak coefficient **flips sign** (−1.4 min) once traffic is controlled: the raw +5 min is almost entirely traffic. Real traffic would come from a maps API and vary independently of the clock; here it is a label derived from time. This is a clear example of confounding and Simpson-style reversal.
 
 ### Why rider age and rating dominate
 
@@ -357,9 +357,9 @@ Side note: rider history lowered "late > 5 min" (9.0% vs 9.8%) while raising MAE
 
 ## Phase 5 — Serving and production checks
 
-The v2 API returns an ETA, an 80% range, the top 3 reasons and warnings in 65 ms. It runs through the same cleaning code as training, falls back to a rule table if the model fails, and passes 33 automated tests on pandas 2.2 and 3.0.
+The v2 API returns an ETA, an 80% range, the top 3 reasons and warnings. It runs through the same cleaning code as training, falls back to a rule table if the model fails, and is covered by automated tests.
 
-**Code:** `deliveriq/api/service.py`, `deliveriq/api/app.py`, `frontend/v2/index.html`, `tests/`, `Dockerfile`, `requirements-v2.txt`, [PRODUCTION_DESIGN.md](PRODUCTION_DESIGN.md). **Run:** `python -m pipelines.p5_production` (about 30 s); `uvicorn deliveriq.api.app:app --port 8002`; `python -m pytest tests`. **Outputs:** `outputs/v2/phase5/`, `models/v2/fallback.json`.
+**Code:** `deliveriq/api/service.py`, `deliveriq/api/app.py`, `frontend/v2/index.html`, `tests/`, `Dockerfile`, `requirements-serve.txt`, [PRODUCTION_DESIGN.md](PRODUCTION_DESIGN.md). **Run:** `python -m pipelines.p5_production` (about 30 s); `uvicorn deliveriq.api.app:app --port 8002`; `python -m pytest tests`. **Outputs:** `outputs/v2/phase5/`, `models/v2/fallback.json`.
 
 ### API (port 8002)
 
@@ -376,7 +376,7 @@ Design choices:
 - **Unknown fields are allowed.** The response widens the range and says why, for example "traffic unknown: range widened".
 - **(0, 0) restaurant coordinates** fall back to the city centre saved with the model.
 - **No train/serve skew.** Pickup time is never sent, and requests go through `clean_orders` and `base_features`.
-- **Fallback.** If prediction throws, the service answers with the training median for that traffic level (Low 20, Medium 26, High 27, Jam 31 min) and marks `source: fallback`.
+- **Fallback.** If prediction throws, or the model file cannot be loaded, the service answers with the training median for that traffic level (Low 20, Medium 26, High 27, Jam 31 min) and marks `source: fallback`.
 
 ### Checks
 
@@ -384,11 +384,35 @@ Design choices:
 | --- | --- |
 | 859 real test orders sent as raw requests | MAE 3.02, 80% range coverage 81.3%, mean width 10.1 min, range always contains the ETA |
 | Latency, single order with SHAP reasons | p50 65 ms, p95 71 ms |
-| Latency, single order without reasons | p50 38 ms (XGBoost itself 0.7 ms; pandas preprocessing about 3.5 ms) |
+| Latency, single order without reasons | p50 38 ms (mostly pandas and scikit-learn overhead; see the fast path below) |
 | Batch of 100 with reasons | 11 ms per order |
-| pytest, 33 tests (parsing, cleaning counts, leakage guards, conformal maths, paired test, Holm, API behaviour) | all pass on pandas 3.0.2 and pandas 2.2.3 |
+| pytest, the first 33 tests (parsing, cleaning counts, leakage guards, conformal maths, paired test, Holm, API behaviour) | all pass on pandas 3.0.2 and pandas 2.2.3 |
 | Browser check of the web UI | ETA, range bar, reasons and warnings render (`ui_v2_screenshot.png`) |
-| Docker image build | not yet verified (Dockerfile provided) |
+| Docker image build | built, started with 512 MB and queried by the `image` job in CI |
+
+### Fast path for single orders
+
+Profiling showed that the three XGBoost models need about 3 ms for one order, while the request took
+over 60 ms. The rest was one-row DataFrames, the scikit-learn preprocessor and SHAP.
+
+`deliveriq/api/fast.py` prepares a single order with plain Python and NumPy, calls the same boosters,
+and takes SHAP values from XGBoost directly. `clean_orders` and `base_features` remain the reference:
+they train the model and serve batches.
+
+| Path (one server process, 2 cores) | p50, 1 client | Requests/s, 8 clients |
+| --- | --- | --- |
+| Reference, with reasons | 76.6 ms | 16 |
+| Fast, with reasons | 37.4 ms | 60 |
+| Fast, no reasons | 4.8 ms | 331 |
+
+**The cost** is that preparation logic exists twice, which is how train/serve skew starts.
+`tests/test_fast_path.py` compares all 71 model inputs and the full response on 400 real orders and 17
+edge cases on every push. `python -m pipelines.p5_fast_path` repeats the comparison on all 8,243
+test-period orders with an HH:MM time: ETAs are identical, ranges differ by at most 0.000002 minutes, and
+the top three reasons match on all 1,000 sampled orders.
+
+**Reasons are optional** (`?explain=false`) because exact SHAP costs about 30 ms whichever path is used. The
+web page shows the ETA first and asks for the reasons second.
 
 **Compatibility note.** shap older than 0.51 cannot read XGBoost 3.x models, so `requirements.txt` pins shap ≥ 0.51, scikit-learn 1.8.0 and XGBoost 3.2.0 (a saved model must be loaded with the versions that trained it). With other versions, run `python -m pipelines.run_all` to retrain.
 

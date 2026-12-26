@@ -19,3 +19,29 @@ jobs:
         run: pip install -r requirements.txt
       - name: Run tests
         run: python -m pytest tests -q
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API image
+        run: docker build -t deliveriq .
+      - name: Start it like a small host (512 MB, port chosen by the platform)
+        run: |
+          docker run -d --name api --memory 512m -e PORT=10000 -p 10000:10000 deliveriq
+          for i in $(seq 1 45); do curl -fs localhost:10000/health && break || sleep 2; done
+          curl -fsS localhost:10000/health | grep '"status":"ok"'
+      - name: Ask it for a prediction and the web page
+        run: |
+          curl -fsS localhost:10000/v2/predict -H 'content-type: application/json' -d '{
+            "restaurant_latitude": 12.914264, "restaurant_longitude": 77.6784,
+            "delivery_latitude": 13.004264, "delivery_longitude": 77.7684,
+            "order_date": "25-03-2022", "time_ordered": "19:45", "city_code": "BANG",
+            "delivery_person_age": 27, "delivery_person_rating": 4.7, "vehicle_condition": 2,
+            "multiple_deliveries": 1, "weather_conditions": "Cloudy",
+            "road_traffic_density": "Jam"}' | tee /dev/stderr | grep '"source":"model"'
+          curl -fsS localhost:10000/ | grep -q '<title>'
+          docker stats --no-stream api
+      - name: Logs
+        if: always()
+        run: docker logs api

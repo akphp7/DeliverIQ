@@ -26,7 +26,7 @@ Predicts how long a food order will take **at the moment it is placed**, returns
 | **Leakage control** | No same-order pickup time; out-of-fold restaurant-history encoding; SQL features use previous days only; guarded by tests |
 | **Evaluation** | Chronological split, 5-fold CV, rolling-origin time CV, paired and day-block bootstrap tests, feature ablation |
 | **Explainability** | SHAP global importance and per-order top-3 reasons |
-| **Serving** | FastAPI REST API, ~65 ms per prediction including reasons, rule-based fallback, 33 pytest tests |
+| **Serving** | FastAPI; one ETA with its range in **4.8 ms** (p50 over HTTP), 37 ms with reasons, down from 77 ms, with identical predictions; tested fallback |
 | **Benchmark** | Under the protocol of a 2025 study on the same dataset: R² **0.844** vs 0.76 published ([details](docs/BENCHMARK.md)) |
 
 ## Contents
@@ -121,7 +121,8 @@ Every phase is one script; each writes its tables and charts to `outputs/v2/phas
 | 5 | `pipelines/p5_production.py` | Fallback table, service smoke test, latency, A/B sample sizes, PSI drift | ~30 s |
 | 6 | `pipelines/p6_paper_benchmark.py` | Benchmark under the protocol of arXiv:2503.15177 | ~1 min |
 
-`python -m pipelines.run_all` runs all phases; a fresh run reproduces every saved table.
+`python -m pipelines.run_all` runs all phases. Results repeat closely, not to the last digit: a run
+on another machine gave 3.122 instead of 3.128 min MAE.
 
 ## Key design decisions
 
@@ -244,10 +245,12 @@ sequenceDiagram
     C->>A: POST /v2/predict (order JSON)
     A->>A: validate fields (422 on bad input)
     A->>S: OrderInput
-    S->>S: clean_orders + base_features<br/>(same code as training)
+    S->>S: prepare features<br/>(fast path; tested against the training code)
     S->>M: XGBoost point + CQR range
-    S->>M: SHAP grouped reasons
-    alt model error
+    opt explain=true
+        S->>M: SHAP grouped reasons
+    end
+    alt model error or model not loaded
         S-->>S: fallback: median by traffic
     end
     S-->>A: ETA, range, reasons, warnings
@@ -259,9 +262,22 @@ sequenceDiagram
 | `GET /health` | Status and model version |
 | `GET /model-info` | Parameters, training period, test metrics, features |
 | `POST /v2/predict` | One order → ETA, 80% range, top-3 reasons, warnings |
+| `POST /v2/predict?explain=false` | The same without reasons, about 8 times faster |
 | `POST /v2/predict/batch` | 1–500 orders |
 
 Example request and response: [docs/API.md](docs/API.md).
+
+**Two paths, one answer.** Training and batches use the pandas pipeline. Single orders use a NumPy path that
+calls the same models, and a test fails if the two disagree.
+
+| One server process, 2 cores | p50, 1 client | Requests/s, 8 clients |
+|---|---|---|
+| Pandas path, with reasons | 76.6 ms | 16 |
+| Fast path, with reasons | 37.4 ms | 60 |
+| Fast path, no reasons | **4.8 ms** | **331** |
+
+Measured by `python -m pipelines.p5_fast_path`. Why and at what cost:
+[docs/METHODOLOGY.md](docs/METHODOLOGY.md#fast-path-for-single-orders).
 
 <img src="outputs/v2/phase5/ui_v2_screenshot.png" alt="DeliverIQ web UI" width="760">
 
@@ -271,13 +287,13 @@ Requires Python 3.11+.
 
 ```bash
 git clone https://github.com/akphp7/DeliverIQ.git
-cd DeliverIQ-Leakage-Aware-Food-Delivery-ETA-Prediction-Serving-System
+cd DeliverIQ
 
 python -m venv .venv
 # Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
-python -m pytest tests                       # 33 tests
+python -m pytest tests
 uvicorn deliveriq.api.app:app --port 8002    # UI: http://localhost:8002  docs: /docs
 ```
 
@@ -289,12 +305,15 @@ python -m pipelines.run_all          # ~20 min
 python -m pipelines.run_all --fast   # ~6 min, skips the Phase 1 CV study
 ```
 
-Docker (the Dockerfile is provided; the image build has not been verified yet):
+Docker (CI builds the image, starts it with 512 MB and queries it on every push):
 
 ```bash
 docker build -t deliveriq .
 docker run -p 8002:8002 deliveriq
 ```
+
+To host it on Render: **New → Blueprint** and pick this repository; `render.yaml` holds the settings. Free
+instances sleep when idle, so the first request can take up to a minute.
 
 ## Repository structure
 
@@ -307,9 +326,9 @@ deliveriq/                 Python package
 ├── models/                factory.py, ensemble.py, intervals.py (conformal, CQR), explain.py (SHAP)
 ├── stats/                 tests.py (Welch, Kruskal, effect sizes, Holm)
 ├── sqlfeatures/           duck.py (DuckDB runner)
-├── api/                   service.py (prediction service), app.py (FastAPI)
+├── api/                   service.py (reference path, fallback), fast.py (single orders), app.py, ops.py (log, limits)
 └── viz.py                 shared chart style
-pipelines/                 p0 … p6 phase scripts, run_all.py
+pipelines/                 p0 … p6 phase scripts, run_all.py, p5_fast_path.py, build_site_data.py
 sql/                       01–06 analytical and feature queries
 tests/                     pytest suite (data, leakage, models, API)
 data/raw/                  food_delivery.csv
@@ -326,8 +345,8 @@ docs/                      architecture, methodology, results, benchmark, API, p
 - **Short history:** 44 days, with different city sets in February and March–April.
 - **Straight-line distance** and static traffic/weather labels; no live signals.
 - **No extrapolation:** the longest training delivery is ~21 km; tree models return the same
-  ETA for any longer distance, so out-of-range inputs need validation.
-- **Local serving only;** latency is from a single process. The Docker image is not yet verified.
+  ETA for any longer distance. The API warns and gives no range beyond 21 km.
+- **Latency** is from one process on a 2-core machine; a small host will be slower.
 - **One ETA stage** (order placement); later stages are described in the design document only.
 
 ## Documentation

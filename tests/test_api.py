@@ -67,6 +67,87 @@ def test_validation_errors(client):
     assert client.post("/v2/predict", json={**ORDER, "delivery_person_rating": 6}).status_code == 422
 
 
+def test_batch_without_reasons_gives_the_same_times(client):
+    orders = [ORDER, {**ORDER, "road_traffic_density": None}]
+    full = client.post("/v2/predict/batch", json=orders).json()
+    quick = client.post("/v2/predict/batch?explain=false", json=orders).json()
+    assert all(r["top_reasons"] for r in full) and not any(r["top_reasons"] for r in quick)
+    for key in ("eta_minutes", "eta_range_80", "warnings"):
+        assert [r[key] for r in full] == [r[key] for r in quick]
+
+
 def test_batch(client):
     r = client.post("/v2/predict/batch", json=[ORDER, {**ORDER, "road_traffic_density": "Low"}])
     assert r.status_code == 200 and len(r.json()) == 2
+
+
+def test_reasons_are_optional(client):
+    full = client.post("/v2/predict", json=ORDER).json()
+    quick = client.post("/v2/predict?explain=false", json=ORDER).json()
+    assert quick["top_reasons"] == [] and len(full["top_reasons"]) == 3
+    assert quick["eta_minutes"] == full["eta_minutes"] and quick["eta_range_80"] == full["eta_range_80"]
+
+
+def test_beyond_trained_distance_gives_no_range(client):
+    d = client.post("/v2/predict", json={**ORDER, "delivery_latitude": 13.32,
+                                         "delivery_longitude": 77.95}).json()
+    assert d["eta_range_80"] is None
+    assert any("beyond the 21 km" in m for m in d["warnings"])
+
+
+def test_restaurant_unknown_but_customer_known(client):
+    d = client.post("/v2/predict", json={**ORDER, "restaurant_latitude": 0,
+                                         "restaurant_longitude": 0}).json()
+    assert "distance unknown" in d["warnings"] and d["eta_range_80"] is not None
+
+
+@pytest.mark.parametrize("change", [
+    {"time_ordered": "99:99"}, {"order_date": "31-02-2022"},
+    {"delivery_latitude": 10, "delivery_longitude": -150},
+    {"restaurant_latitude": 28.61, "restaurant_longitude": 77.21},     # Delhi to Bangalore
+])
+def test_impossible_input_is_rejected(client, change):
+    assert client.post("/v2/predict", json={**ORDER, **change}).status_code == 422
+
+
+# ---- failure behaviour ---------------------------------------------------
+def test_corrupt_model_file_falls_back(tmp_path):
+    from deliveriq.api.service import FALLBACK_PATH, ETAService, OrderInput
+    bad = tmp_path / "final_bundle.joblib"
+    bad.write_bytes(b"not a model")
+    svc = ETAService(bad, FALLBACK_PATH)
+    assert svc.load_error
+    for d in (svc.predict_one(OrderInput(**ORDER)), svc.predict([OrderInput(**ORDER)])[0]):
+        assert d["source"] == "fallback" and d["eta_minutes"] == 31      # Jam median
+        lo, hi = d["eta_range_80"]
+        assert lo < d["eta_minutes"] < hi
+
+
+def test_model_error_during_a_request_falls_back(client, monkeypatch):
+    from deliveriq.api import app as api
+
+    def boom(*a, **k):
+        raise RuntimeError("model error")
+    monkeypatch.setattr(api.service().fast, "predict", boom)
+    r = client.post("/v2/predict", json=ORDER)
+    assert r.status_code == 200 and r.json()["source"] == "fallback"
+    assert "model error" not in r.text                                    # no internals leaked
+
+
+def test_request_log_and_rate_limit(capsys):
+    import json
+
+    from fastapi import FastAPI, Request
+
+    from deliveriq.api.ops import OpsMiddleware
+    app = FastAPI()
+    app.add_middleware(OpsMiddleware, per_minute=2)
+
+    @app.post("/v2/x")
+    def x(request: Request):
+        request.state.log = {"source": "fallback"}
+        return {}
+    c = TestClient(app)
+    assert [c.post("/v2/x").status_code for _ in range(3)] == [200, 200, 429]
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert lines[0]["source"] == "fallback" and lines[2]["status"] == 429
