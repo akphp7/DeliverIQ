@@ -57,6 +57,9 @@ Segment errors: `phase0/error_by_*.csv`.
 | Split conformal | 90% | 89.9% | 12.4 min |
 | CQR | 90% | 90.2% | 12.8 min |
 
+Known gap: on festival days the served CQR range holds only 65.1% of orders (195 test orders),
+against 82.6% for the fixed width. The web page warns about it.
+
 Sources: `phase2/final_model_comparison.csv`, `phase2/significance.csv`,
 `phase2/interval_coverage.csv`, `phase2/interval_coverage_by_segment.csv`,
 `phase2/late_vs_early_tradeoff.csv`, `phase2/xgb_search.csv`, `phase2/shap_global_grouped.csv`.

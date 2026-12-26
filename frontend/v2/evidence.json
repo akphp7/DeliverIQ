@@ -1812,6 +1812,11 @@
       "cqr_width": 18.1
     }
   ],
+  "festival": {
+    "n": 195,
+    "cqr_cov_pct": 65.1,
+    "split_cov_pct": 82.6
+  },
   "models": [
     {
       "Model": "Linear Regression",

@@ -74,7 +74,7 @@ function drawControls() {
   $("kmOut").textContent = S.noshop ? "Not known" : `${km.toFixed(1)} km`;
   $("km").setAttribute("aria-valuetext", `${km.toFixed(1)} kilometres`); $("time").setAttribute("aria-valuetext", nice(S.time));
   $("kmHint").className = "hint" + (km > TRAINED_KM && !S.noshop ? " far" : "");
-  $("kmHint").textContent = S.noshop ? "Without the restaurant's location, the distance can't be worked out." : km > TRAINED_KM ? "Further than any delivery the model learned from." : "Drag the customer on the map, or use this slider.";
+  $("kmHint").textContent = S.noshop ? "Without the restaurant's location, the distance can't be worked out." : km > TRAINED_KM ? "Further than any delivery the model learned from." : "Drag the customer on the map, or use the slider.";
   $("timeOut").textContent = S.clock || `${nice(S.time)}, ${part(S.time).toLowerCase()}`;
   for (const k of ["age", "rating"]) { $(k).value = S[k]; $(k).disabled = S.norider; }
   $("ratingOut").textContent = S.norider ? "Not known" : `${S.rating.toFixed(1)} of 5`; $("ageOut").textContent = S.norider ? "Not known" : S.age;
@@ -96,6 +96,7 @@ function change(patch, whole) {
 const RATE = "This demo limits how often each visitor can ask. Wait a minute and try again.";
 async function post(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (r.status >= 500) throw new Error(`HTTP ${r.status}`);   // the server's fault, not the order's
   return { status: r.status, json: await r.json().catch(() => ({})) };
 }
 /* The time is asked for first and shown at once. The reasons cost about seven times
@@ -119,7 +120,10 @@ function update() {
         } catch { /* the time is already shown */ }
       }, 250);
     } catch {
-      if (id === seq) $("answer").innerHTML = `<div class="big warn"><h2>No answer from the server</h2></div><div class="body"><p>It may be waking up. Free hosting sleeps when nobody is using it and needs up to a minute.</p></div>`;
+      if (id !== seq) return;
+      shown = null; $("dock").innerHTML = "";
+      $("answer").innerHTML = `<div class="big warn"><h2>No answer from the server</h2></div><div class="body"><p>It may be waking up. Free hosting sleeps when nobody is using it and needs up to a minute. This page tries again every few seconds.</p></div>`;
+      timer = setTimeout(update, 5000);
     }
   }, Math.max(0, 240 - (Date.now() - last)));
 }
@@ -173,6 +177,8 @@ function show(quick, full, body) {
     return;
   }
   shown = { eta: d.eta_minutes, d: (full || quick).json, s: S, reasons: full ? full.json.top_reasons : null };
+  const weak = body.festival === "Yes", notes = d.warnings.map(say);
+  if (weak && d.eta_range_80) notes.push(`Festival days are a weak spot. In testing, only ${Math.round(data.festival.cqr_cov_pct)} in 100 ranges were right, not 80. Treat this one as a rough guide.`);
   const r = d.eta_range_80, model = d.source === "model", at = m => Math.max(0, Math.min(100, m / 60 * 100));
   if (full) whyHtml = waterfall(d, full.json.top_reasons);
   $("dock").innerHTML = `<b>${Math.round(d.eta_minutes)} min</b><span>${r ? `likely ${Math.round(r[0])} to ${Math.round(r[1])}` : "no range: too far"}</span>`;
@@ -180,8 +186,8 @@ function show(quick, full, body) {
       <div class="eta" role="status"><b>${Math.round(d.eta_minutes)}</b><span>minutes</span></div>
       <p class="moved">${moved(d.eta_minutes)}</p>
       <div class="scale" aria-hidden="true"><div class="track"></div>${r ? `<div class="band" style="left:${at(r[0])}%;width:${at(r[1]) - at(r[0])}%"></div><small style="left:${at(r[0])}%">${Math.round(r[0])}</small><small style="left:${at(r[1])}%">${Math.round(r[1])}</small>` : ""}<div class="dot" style="left:${at(d.eta_minutes)}%"></div><small class="a">0</small><small class="z">60 min</small></div>
-      <p>${r ? `Likely between <strong>${Math.round(r[0])} and ${Math.round(r[1])} minutes</strong>. About 8 in 10 similar orders are.` : "<strong>No range given.</strong>"}</p></div>
-    <div class="body">${d.warnings.length ? `<ul class="notes">${d.warnings.map(w => `<li>${esc(say(w))}</li>`).join("")}</ul>` : ""}
+      <p>${r ? `Likely between <strong>${Math.round(r[0])} and ${Math.round(r[1])} minutes</strong>. ${weak ? "" : "About 8 in 10 similar orders are."}` : "<strong>No range given.</strong>"}</p></div>
+    <div class="body">${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
       ${model ? `<h3>Why ${Math.round(d.eta_minutes)} minutes?</h3><ul class="why${full ? "" : " wait"}">${whyHtml || "<li>Working out the reasons</li>"}</ul>
       <div class="legend"><span><i class="up"></i>Adds time</span><span><i class="us"></i>Saves time</span></div>` : "<p>The model is not available, so this is the usual time for this level of traffic.</p>"}</div>`;
   if (!$("how").hidden) steps.redraw();
@@ -214,6 +220,7 @@ async function sweep() {
 }
 function learned(lines) { return `<div class="learn">${lines.filter(Boolean).map(l => `<p>${l}</p>`).join("")}</div>`; }
 function drawOptions(f) {
+  const held = $("sweep").contains(document.activeElement) && document.activeElement.dataset.i;
   const { xs, make, rows } = swept, top = Math.max(...rows.map(r => r.eta_minutes)), t = v => label(f.seg, v),
     full = v => ({ multi: `${v || "No"} other order${v === 1 ? "" : "s"}`, vehicle: `Condition ${v}`, festival: v === "Yes" ? "A festival day" : "A normal day" })[f.seg] || t(v);
   const known = xs.map((v, i) => [full(v), rows[i]]).filter((_, i) => xs[i] !== null).sort((a, b) => a[1].eta_minutes - b[1].eta_minutes), lo = known[0], hi = known.at(-1), gap = hi[1].eta_minutes - lo[1].eta_minutes;
@@ -223,6 +230,7 @@ function drawOptions(f) {
       u >= 0 && w(rows[u]) > avg + 1 ? `When it is <strong>not known</strong>, the likely range grows from about ${avg.toFixed(0)} to ${w(rows[u]).toFixed(0)} minutes wide. The model is saying it is less sure.` : "",
       `Bars show the estimate in minutes. The selected value is green.`]);
   $("sweep").querySelectorAll("button").forEach(b => b.onclick = () => { const n = make(xs[+b.dataset.i]); change(n); });
+  if (held) $("sweep").querySelector(`[data-i="${held}"]`)?.focus({ preventScroll: true });
 }
 function drawLine(f) {
   const { xs, make, rows } = swept, small = innerWidth < 620, W = small ? 400 : 760, H = 330, L = 34 + (small ? 0 : 12), B = 288, T = 16, a = xs[0], z = xs.at(-1);
@@ -330,7 +338,7 @@ function drawCoverage(p, k) {
     c.style.cx = `${cx(v)}px`; c.setAttribute("cx", cx(v)); c.style.fill = Math.abs(v - 80) > 5 ? "var(--warm)" : "var(--go)";
     const right = v >= 80 || v < 60; t.setAttribute("x", cx(v) + (right ? 17 : -17)); t.setAttribute("text-anchor", right ? "start" : "end"); t.textContent = `${v}%`;
   }
-  p.querySelector("#covSay").innerHTML = k ? "Now each order gets its own width: narrow when it is easy, wide when it is hard. <strong>Every group is close to the goal.</strong>" : "Every order gets the same width. The average is 79.7%, which looks perfect, but when traffic is not known <strong>more than half the orders miss the range</strong>.";
+  p.querySelector("#covSay").innerHTML = k ? "Now each order gets its own width: narrow when it is easy, wide when it is hard. <strong>Every traffic group is close to the goal.</strong>" : "Every order gets the same width. The average is 79.7%, which looks perfect, but when traffic is not known <strong>more than half the orders miss the range</strong>.";
 }
 function ageSteps() {
   const p = data.age_steps, x = a => 40 + (a - 20) / 19 * 610, y = v => 196 - (v - 20) / 12 * 172, line = q => q.map(([a, v], i) => `${i ? "L" : "M"}${x(a)} ${y(v)}`).join("");
@@ -353,8 +361,9 @@ const RESULTS = [
       cancelAnimationFrame(raf); const t0 = performance.now();
       const frame = t => { if (!b.isConnected) return; const ms = Math.max(0, t - t0) / 40; let live = false; els.forEach((e, i) => { const v = Math.min(ms, rows[i]); live ||= v < rows[i]; e.firstChild.style.transition = "none"; e.firstChild.style.setProperty("--v", v / rows[0]); e.lastChild.textContent = `${v.toFixed(1)} ms`; }); if (live) raf = requestAnimationFrame(frame); };
       raf = requestAnimationFrame(frame); }; } },
-  { q: "Can I trust the range?", html: () => `<h2>The range holds for hard orders too</h2><p>The goal is that 8 in 10 real times fall inside the range. Switch between the two methods to see why the average alone was misleading.</p>
+  { q: "Can I trust the range?", html: () => `<h2>The range holds in every kind of traffic</h2><p>The goal is that 8 in 10 real times fall inside the range. Switch between the two methods to see why the average alone was misleading.</p>
       <div class="fig">${toggle("Method", ["Same width for all", "Width fits the order (used here)"], 0)}<h3>Orders that landed inside their range, by traffic</h3>${coverage()}<p id="covSay"></p>${nums(["Traffic", "Orders", "Same width", "Fits the order"], LEVELS.map(l => data.coverage.find(c => c.value === l)).map(r => [r.value === "Missing" ? "Not known" : r.value, r.n.toLocaleString("en"), r.split_cov_pct + "%", r.cqr_cov_pct + "%"]))}</div>
+      <p><strong>Still weak: festival days.</strong> Only ${data.festival.cqr_cov_pct}% of ${data.festival.n} festival orders landed inside their range. The same width for all did better here (${data.festival.split_cov_pct}%). There were few festival orders to learn from, so the page warns you when you pick a festival day.</p>
       <p class="small">The method is called conformalized quantile regression (CQR).</p>`,
     wire: p => { drawCoverage(p, 0); wireToggle(p, k => drawCoverage(p, k)); } },
   { q: "Is it better than published work?", html: () => `<h2>A third less error than a published study</h2><p>A <a href="https://arxiv.org/abs/2503.15177">2025 study</a> used the same dataset. This chart follows the study's own way of testing, which is easier than the one used everywhere else on this page.</p>
@@ -371,7 +380,7 @@ let steps;
 function tab(name) {
   for (const t in TABS) { const on = t === name; $(t).hidden = !on; $("tab-" + t).setAttribute("aria-selected", on); $("tab-" + t).tabIndex = on ? 0 : -1; }
   $("dock").hidden = name !== "try"; $("tip").hidden = true;
-  history.replaceState(null, "", location.pathname + TABS[name]);
+  if (location.hash !== TABS[name]) history.pushState(null, "", location.pathname + TABS[name]);
   if (name === "how") steps.redraw();
 }
 function pickFactor(f) { factor = f; [...$("factors").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.f === f)); sweep(); }
@@ -406,6 +415,7 @@ function wire() {
 }
 fetch("/static/evidence.json").then(r => r.json()).then(d => {
   data = d; S = { ...BASE }; wire(); steps = guide("steps", STEPS); guide("evidence", RESULTS); update();
-  const h = location.hash; if (h === "#how") tab("how"); if (h === "#results" || h === "#engineering") tab("eng");
-});
+  const open = () => tab(Object.keys(TABS).find(t => TABS[t] === location.hash) || "try");
+  addEventListener("popstate", open); open();
+}).catch(() => { $("answer").innerHTML = `<div class="big warn"><h2>The page did not load fully</h2></div><div class="body"><p>Refresh the page to try again.</p></div>`; });
 fetch("/health").then(r => r.json()).then(h => { $("health").textContent = h.status === "ok" ? "Model running" : "Backup answers only"; $("health").className = "health " + (h.status === "ok" ? "ok" : "bad"); }).catch(() => { $("health").textContent = "Offline"; $("health").className = "health bad"; });

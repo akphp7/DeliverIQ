@@ -20,7 +20,8 @@
   <div class="links"><span id="health" class="health">Connecting</span><a href="/docs">API docs</a><a href="https://github.com/akphp7/DeliverIQ">Code</a></div>
 </div></header>
 
-<main id="try" role="tabpanel" aria-labelledby="tab-try">
+<main>
+<div class="page" id="try" role="tabpanel" aria-labelledby="tab-try">
   <h1>How long will this delivery take?</h1>
   <p class="lede">Change anything about the order and the estimate updates straight away. It uses only what is known when the customer checks out.</p>
   <div class="examples">
@@ -38,6 +39,7 @@
             <label class="field"><span>City</span><select id="city"></select></label>
             <div class="field"><label for="km"><span>Distance</span></label><output id="kmOut"></output><input type="range" id="km" min="1" max="27" step="0.5"></div>
             <p class="hint" id="kmHint"></p>
+            <p class="hint">The restaurant is always in the middle. Only the distance counts, not the direction.</p>
           </div>
         </div>
       </section>
@@ -66,7 +68,7 @@
     </form>
 
     <aside class="answer" aria-label="Estimate">
-      <div id="answer"></div>
+      <div id="answer"><div class="big"><h2>Estimated delivery time</h2><p class="loading">Getting the first estimate…</p></div></div>
       <div class="moves"><button type="button" id="undo" disabled>Undo last change</button><button type="button" id="reset">Start again</button></div>
     </aside>
   </div>
@@ -80,18 +82,19 @@
 
   <details class="raw"><summary>For developers: the request and the response</summary>
     <div class="moves"><button type="button" id="copy">Copy as cURL</button></div><pre id="raw"></pre></details>
-</main>
+</div>
 
-<main id="how" role="tabpanel" aria-labelledby="tab-how" hidden>
+<div class="page" id="how" role="tabpanel" aria-labelledby="tab-how" hidden>
   <h1>What happens to an order</h1>
   <p class="lede">Follow the order from the Estimate page through each step. The values shown are the ones you set there.</p>
   <div class="guide" id="steps"></div>
-</main>
+</div>
 
-<main id="eng" role="tabpanel" aria-labelledby="tab-eng" hidden>
+<div class="page" id="eng" role="tabpanel" aria-labelledby="tab-eng" hidden>
   <h1>Does it work?</h1>
   <p class="lede">Pick a question. The numbers come from the result tables saved with the code.</p>
   <div class="guide" id="evidence"></div>
+</div>
 </main>
 
 <div class="dock" id="dock" aria-hidden="true"></div>

@@ -10,8 +10,9 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--ground);color:var(--ink);font:400 16px/1.5 var(--body)}
-main,.in{max-width:1200px;margin:0 auto;padding-inline:24px}
-main{padding-block:32px 72px}
+.page,.in{max-width:1200px;margin:0 auto;padding-inline:24px}
+.page{padding-block:32px 72px}
+.loading{padding-block:14px 60px;font-size:18px}
 h1{font:600 36px/1.12 var(--head);margin:0;text-wrap:balance}
 h2{font:600 21px/1.25 var(--head);margin:0;text-wrap:balance}
 h3{font:600 16px/1.35 var(--body);margin:0}
@@ -169,7 +170,7 @@ table.nums{border-collapse:collapse;font-size:15px;margin-top:8px;font-variant-n
 
 @media (max-width:1040px){.desk{grid-template-columns:minmax(0,1fr) 360px}.where{grid-template-columns:220px minmax(0,1fr)}.why li{grid-template-columns:minmax(0,1fr) 80px 62px}}
 @media (max-width:860px){
-  main,.in{padding-inline:16px}main{padding-block:24px 96px}h1{font-size:29px}
+  .page,.in{padding-inline:16px}.page{padding-block:24px 96px}h1{font-size:29px}
   .brand{padding-block:14px 8px}.tabs{order:3;width:100%;min-height:42px}.links{gap:14px}
   .desk,.guide,.sweep{grid-template-columns:minmax(0,1fr)}.answer{position:static;order:-1}
   .inputs section,.whatif{padding-inline:18px}.panel{padding:22px 18px;min-height:0}
