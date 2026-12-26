@@ -11,6 +11,8 @@ Predicts how long a food order will take **at the moment it is placed**, returns
 
 Free hosting: the first load can take a minute or two while the server wakes up.
 
+<a href="https://deliveriq-8jz1.onrender.com"><img src="outputs/v2/phase5/ui_v2_screenshot.png" alt="DeliverIQ web page: order details on the left, a 36-minute estimate with its likely range and reasons on the right" width="820"></a>
+
 ![Python](https://img.shields.io/badge/python-3.11-3776AB)
 ![XGBoost](https://img.shields.io/badge/model-XGBoost-2a78d6)
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
@@ -284,8 +286,6 @@ calls the same models, and a test fails if the two disagree.
 
 Measured by `python -m pipelines.p5_fast_path`. Why and at what cost:
 [docs/METHODOLOGY.md](docs/METHODOLOGY.md#fast-path-for-single-orders).
-
-<img src="outputs/v2/phase5/ui_v2_screenshot.png" alt="DeliverIQ web UI" width="760">
 
 ## Quick start
 
