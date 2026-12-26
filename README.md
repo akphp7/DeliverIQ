@@ -7,6 +7,10 @@
 Predicts how long a food order will take **at the moment it is placed**, returns a calibrated
 80% range and the top reasons behind the estimate, and serves it through a FastAPI REST API.
 
+### [Try the live demo](https://deliveriq-8jz1.onrender.com)
+
+Free hosting: the first load can take a minute or two while the server wakes up.
+
 ![Python](https://img.shields.io/badge/python-3.11-3776AB)
 ![XGBoost](https://img.shields.io/badge/model-XGBoost-2a78d6)
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
@@ -58,7 +62,7 @@ will delivery take, how sure are we, and why?
 |---|---|
 | Order-time ETA regression | Demand forecasting: ~1,000 orders/day over 22 cities is too sparse |
 | Data repair and leakage control | Live traffic / weather feeds: the dataset has static labels only |
-| Chronological evaluation and significance testing | Cloud deployment: the API runs locally; production design is documented, not built |
+| Chronological evaluation and significance testing | Production at scale: the demo is one small free instance; streaming features and a feature store are designed, not built |
 | Prediction intervals and SHAP explanations | Later-stage ETAs (rider assigned, picked up): design only |
 | SQL analytics and SQL-built features | |
 | FastAPI serving, tests, drift and A/B sizing | |
@@ -313,7 +317,7 @@ docker run -p 8002:8002 deliveriq
 ```
 
 To host it on Render: **New → Blueprint** and pick this repository; `render.yaml` holds the settings. Free
-instances sleep when idle, so the first request can take up to a minute.
+instances sleep when idle, so the first request can take a minute or two.
 
 ## Repository structure
 
@@ -342,6 +346,7 @@ docs/                      architecture, methodology, results, benchmark, API, p
 ## Limitations
 
 - **Semi-synthetic data:** step-shaped rider effects, traffic set by the hour, random prep time.
+- **Festival days:** the 80% range holds only 65% of festival orders (195 test orders); the page warns about it.
 - **Short history:** 44 days, with different city sets in February and March–April.
 - **Straight-line distance** and static traffic/weather labels; no live signals.
 - **No extrapolation:** the longest training delivery is ~21 km; tree models return the same
