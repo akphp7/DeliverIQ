@@ -67,6 +67,15 @@ def test_validation_errors(client):
     assert client.post("/v2/predict", json={**ORDER, "delivery_person_rating": 6}).status_code == 422
 
 
+def test_batch_without_reasons_gives_the_same_times(client):
+    orders = [ORDER, {**ORDER, "road_traffic_density": None}]
+    full = client.post("/v2/predict/batch", json=orders).json()
+    quick = client.post("/v2/predict/batch?explain=false", json=orders).json()
+    assert all(r["top_reasons"] for r in full) and not any(r["top_reasons"] for r in quick)
+    for key in ("eta_minutes", "eta_range_80", "warnings"):
+        assert [r[key] for r in full] == [r[key] for r in quick]
+
+
 def test_batch(client):
     r = client.post("/v2/predict/batch", json=[ORDER, {**ORDER, "road_traffic_density": "Low"}])
     assert r.status_code == 200 and len(r.json()) == 2

@@ -18,7 +18,7 @@ uvicorn deliveriq.api.app:app --port 8002
 | GET | `/model-info` | Model name, parameters, training period, test metrics, interval method, feature lists |
 | POST | `/v2/predict` | One order → ETA, 80% range, top-3 reasons, warnings (fast path) |
 | POST | `/v2/predict?explain=false` | The same without reasons, which are the slowest step |
-| POST | `/v2/predict/batch` | List of 1–500 orders → list of responses (reference path) |
+| POST | `/v2/predict/batch` | List of 1–500 orders → list of responses (reference path). `?explain=false` skips the reasons |
 
 Both paths give the same answers; see [Fast path](METHODOLOGY.md#fast-path-for-single-orders). Each client is limited
 to 300 requests a minute (`RATE_LIMIT_PER_MIN`), then receives HTTP 429.

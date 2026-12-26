@@ -180,9 +180,10 @@ def predict(req: OrderRequest, request: Request, explain: bool = True):
 
 
 @app.post("/v2/predict/batch", response_model=list[ETAResponse])
-def predict_batch(reqs: list[OrderRequest], request: Request):
+def predict_batch(reqs: list[OrderRequest], request: Request, explain: bool = True):
+    """Up to 500 orders. `?explain=false` skips the SHAP reasons, the slowest step."""
     if not reqs or len(reqs) > 500:
         raise HTTPException(422, "send between 1 and 500 orders")
-    results = service().predict([_to_input(r) for r in reqs])
+    results = service().predict([_to_input(r) for r in reqs], explain=explain)
     _note(request, results)
     return results

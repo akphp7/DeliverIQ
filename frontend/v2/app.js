@@ -210,7 +210,7 @@ async function sweep() {
   const bodies = xs.map(v => bodyOf(make(v))), key = factor + JSON.stringify(bodies), id = ++sweepSeq;
   if (key !== swept.key) {
     $("sweep").classList.add("busy");
-    let r; try { r = await post("/v2/predict/batch", bodies); } catch { r = { status: 0 }; }
+    let r; try { r = await post("/v2/predict/batch?explain=false", bodies); } catch { r = { status: 0 }; }
     if (id !== sweepSeq) return;
     $("sweep").classList.remove("busy");
     if (r.status !== 200) { swept = {}; $("sweep").innerHTML = `<p>${r.status === 429 ? RATE : r.status === 422 ? "This order is refused as it stands. Fix it above, or pick the detail that is wrong." : "The server did not answer."}</p>`; return; }
