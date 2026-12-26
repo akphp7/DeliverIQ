@@ -151,3 +151,25 @@ def test_request_log_and_rate_limit(capsys):
     assert [c.post("/v2/x").status_code for _ in range(3)] == [200, 200, 429]
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert lines[0]["source"] == "fallback" and lines[2]["status"] == 429
+
+
+def test_many_first_requests_load_the_model_once(monkeypatch):
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from deliveriq.api import app as api
+    loads = []
+
+    class SlowService:
+        def __init__(self):
+            loads.append(1)
+            time.sleep(0.05)
+
+    monkeypatch.setattr(api, "ETAService", SlowService)
+    api._load.cache_clear()
+    try:
+        with ThreadPoolExecutor(8) as pool:
+            services = list(pool.map(lambda _: api.service(), range(8)))
+    finally:
+        api._load.cache_clear()
+    assert len(loads) == 1 and len({id(s) for s in services}) == 1

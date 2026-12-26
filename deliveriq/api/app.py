@@ -7,8 +7,10 @@ The v1 API (api/main.py, port 8001) is unchanged.
 """
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import lru_cache
+from threading import Lock
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request
@@ -21,7 +23,15 @@ from deliveriq.api.fast import haversine_km, in_india, parse_hhmm
 from deliveriq.api.ops import OpsMiddleware
 from deliveriq.api.service import MODEL_VERSION, ETAService, OrderInput
 
-app = FastAPI(title="DeliverIQ ETA API v2", version="2.0.0",
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Load the model before the port opens, so no visitor meets a half-ready server."""
+    service()
+    yield
+
+
+app = FastAPI(title="DeliverIQ ETA API v2", version="2.0.0", lifespan=lifespan,
               description="Order-time ETA with an 80% range and the top reasons.")
 
 UI_DIR = config.ROOT / "frontend" / "v2"
@@ -124,9 +134,19 @@ class ETAResponse(BaseModel):
     latency_ms: float
 
 
+_loading = Lock()
+
+
 @lru_cache(maxsize=1)
-def service() -> ETAService:
+def _load() -> ETAService:
     return ETAService()
+
+
+def service() -> ETAService:
+    """The one shared service. lru_cache alone does not stop several first requests
+    from each loading a copy: 6 at once took 890 MB, on a host with 512 MB."""
+    with _loading:
+        return _load()
 
 
 def _to_input(req: OrderRequest) -> OrderInput:
