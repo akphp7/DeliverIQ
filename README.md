@@ -86,7 +86,7 @@ study in [Comparison with published work](#comparison-with-published-work). Incl
 
 - Pickup delay is always exactly 5, 10 or 15 min and has no effect on delivery time.
 - Rider age acts as a step (+6.3 min at exactly 30, flat on either side); rating acts in three bands.
-- Traffic is determined by the clock hour (Low 08–10 & 22–00, High 11–14, Medium 15–19, Jam 19–22).
+- Traffic follows the clock: the hour alone predicts it 97.5% of the time (Low 08–10 and 22–00, High 11–14, Medium 15–18, Jam 19–21).
 - Drop points are the restaurant location plus one of 12 fixed offsets.
 - February contains 10 smaller cities; March–April contains 12 larger cities.
 
@@ -145,7 +145,7 @@ Full reasoning and numbers: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
 ## Evaluation protocol
 
-Nothing is chosen on the test days. Tuning, blend weights and interval calibration use a
+No settings are tuned on the test days. Tuning, blend weights and interval calibration use a
 validation block that sits before them.
 
 ```mermaid
@@ -166,7 +166,7 @@ gantt
 |---|---|---|
 | Train core (11 Feb – 24 Mar) | 31,895 | Fitting during tuning and calibration |
 | Validation (25 – 28 Mar) | 4,243 | Hyperparameters, blend weights, interval calibration |
-| Test (29 Mar – 6 Apr) | 9,446 | Final scores, touched once |
+| Test (29 Mar – 6 Apr) | 9,446 | Final scores and comparisons, never tuning |
 
 Also reported: random 80/20 split (for comparison with earlier work), 5-fold CV, rolling-origin
 time CV (4 folds × 4 days), paired bootstrap on orders and on whole days, Wilcoxon tests.
@@ -201,7 +201,9 @@ Tuned XGBoost beats Random Forest by 0.058 min (95% CI −0.081 to −0.037, pai
 Rider age and rating rank first because the dataset encodes them as step rules (see
 [Dataset](#dataset)); this explains the model, not real rider behaviour.
 
-### Where the model struggles (segment MAE, random split)
+### Where the model struggles (average error in minutes)
+
+From Phase 0: XGBoost before tuning, on a random split. The pattern matters here, not the exact values.
 
 | Traffic | MAE | | Distance | MAE | | Time | MAE |
 |---|---|---|---|---|---|---|---|
@@ -249,7 +251,7 @@ sequenceDiagram
     C->>A: POST /v2/predict (order JSON)
     A->>A: validate fields (422 on bad input)
     A->>S: OrderInput
-    S->>S: prepare features<br/>(fast path; tested against the training code)
+    S->>S: prepare features<br/>(fast path, tested against the training code)
     S->>M: XGBoost point + CQR range
     opt explain=true
         S->>M: SHAP grouped reasons
@@ -267,7 +269,7 @@ sequenceDiagram
 | `GET /model-info` | Parameters, training period, test metrics, features |
 | `POST /v2/predict` | One order → ETA, 80% range, top-3 reasons, warnings |
 | `POST /v2/predict?explain=false` | The same without reasons, about 8 times faster |
-| `POST /v2/predict/batch` | 1–500 orders |
+| `POST /v2/predict/batch` | 1–500 orders; also takes `?explain=false` |
 
 Example request and response: [docs/API.md](docs/API.md).
 
@@ -309,7 +311,7 @@ python -m pipelines.run_all          # ~20 min
 python -m pipelines.run_all --fast   # ~6 min, skips the Phase 1 CV study
 ```
 
-Docker (CI builds the image, starts it with 512 MB and queries it on every push):
+Docker (CI builds the image, starts it with 512 MB and queries it on every pull request and every push to `main`):
 
 ```bash
 docker build -t deliveriq .
@@ -334,13 +336,15 @@ deliveriq/                 Python package
 └── viz.py                 shared chart style
 pipelines/                 p0 … p6 phase scripts, run_all.py, p5_fast_path.py, build_site_data.py
 sql/                       01–06 analytical and feature queries
-tests/                     pytest suite (data, leakage, models, API)
+tests/                     pytest suite (data, leakage, models, API, fast path)
 data/raw/                  food_delivery.csv
 data/reference/            scores of the earlier baseline version
 models/v2/                 final_bundle.joblib, fallback.json, metadata
-outputs/v2/phase0-6/       every table and chart
+outputs/v2/                every table and chart, one folder per phase
 frontend/v2/               web UI
 docs/                      architecture, methodology, results, benchmark, API, production design
+Dockerfile, render.yaml    image and settings of the live demo
+.github/workflows/         tests and image build
 ```
 
 ## Limitations
@@ -351,7 +355,7 @@ docs/                      architecture, methodology, results, benchmark, API, p
 - **Straight-line distance** and static traffic/weather labels; no live signals.
 - **No extrapolation:** the longest training delivery is ~21 km; tree models return the same
   ETA for any longer distance. The API warns and gives no range beyond 21 km.
-- **Latency** is from one process on a 2-core machine; a small host will be slower.
+- **Speed** was measured with test requests on a 2-core machine, not with real users.
 - **One ETA stage** (order placement); later stages are described in the design document only.
 
 ## Documentation
