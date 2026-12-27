@@ -14,7 +14,7 @@ uvicorn deliveriq.api.app:app --port 8002
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/health` | `status` is `ok`, or `degraded` when the model file cannot be loaded and only the fallback answers |
+| GET | `/health` | `status` is `starting` (with code 503) while the model loads, `ok` when it is ready, or `degraded` when the model file cannot be loaded and only the fallback answers |
 | GET | `/model-info` | Model name, parameters, training period, test metrics, interval method, feature lists |
 | POST | `/v2/predict` | One order → ETA, 80% range, top-3 reasons, warnings (fast path) |
 | POST | `/v2/predict?explain=false` | The same without reasons, which are the slowest step |

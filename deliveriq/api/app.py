@@ -10,24 +10,31 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import lru_cache
-from threading import Lock
-from typing import Optional
+from threading import Lock, Thread
+from typing import TYPE_CHECKING, Optional
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from deliveriq import config
-from deliveriq.api.fast import haversine_km, in_india, parse_hhmm
+from deliveriq.api.geo import haversine_km, in_india, parse_hhmm
 from deliveriq.api.ops import OpsMiddleware
-from deliveriq.api.service import MODEL_VERSION, ETAService, OrderInput
+from deliveriq.config import MODEL_VERSION
+
+if TYPE_CHECKING:                          # imported when the model loads, see _load()
+    from deliveriq.api.service import ETAService, OrderInput
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Load the model before the port opens, so no visitor meets a half-ready server."""
-    service()
+    """Open the port at once and load the model in the background.
+
+    On a tenth of a CPU the load takes about half a minute. A host that sees no open
+    port for that long answers visitors with 502. Predictions wait for the model.
+    """
+    Thread(target=service, daemon=True).start()
     yield
 
 
@@ -139,6 +146,7 @@ _loading = Lock()
 
 @lru_cache(maxsize=1)
 def _load() -> ETAService:
+    from deliveriq.api.service import ETAService
     return ETAService()
 
 
@@ -150,6 +158,7 @@ def service() -> ETAService:
 
 
 def _to_input(req: OrderRequest) -> OrderInput:
+    from deliveriq.api.service import OrderInput
     order = OrderInput(**req.model_dump())
     if (order.restaurant_latitude, order.restaurant_longitude) == (0, 0) \
             and in_india(order.delivery_latitude, order.delivery_longitude):
@@ -173,7 +182,10 @@ def home():
 
 @app.get("/health")
 def health():
-    """200 while the service can answer. `degraded` means fallback answers only."""
+    """200 while the service can answer; `degraded` means fallback answers only.
+    503 `starting` while the model loads. Never waits, so a checker is not left hanging."""
+    if not _load.cache_info().currsize:
+        return JSONResponse({"status": "starting", "model_version": MODEL_VERSION}, 503)
     err = service().load_error
     return {"status": "degraded" if err else "ok", "model_version": MODEL_VERSION,
             **({"error": err} if err else {})}

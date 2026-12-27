@@ -418,4 +418,11 @@ fetch("/static/evidence.json").then(r => r.json()).then(d => {
   const open = () => tab(Object.keys(TABS).find(t => TABS[t] === location.hash) || "try");
   addEventListener("popstate", open); open();
 }).catch(() => { $("answer").innerHTML = `<div class="big warn"><h2>The page did not load fully</h2></div><div class="body"><p>Refresh the page to try again.</p></div>`; });
-fetch("/health").then(r => r.json()).then(h => { $("health").textContent = h.status === "ok" ? "Model running" : "Backup answers only"; $("health").className = "health " + (h.status === "ok" ? "ok" : "bad"); }).catch(() => { $("health").textContent = "Offline"; $("health").className = "health bad"; });
+(function checkHealth() {
+  const set = (text, kind) => { $("health").textContent = text; $("health").className = `health ${kind}`; };
+  fetch("/health").then(r => r.json()).then(({ status }) => {
+    if (status === "starting") { set("Model loading", ""); setTimeout(checkHealth, 3000); }
+    else if (status === "ok") set("Model running", "ok");
+    else set("Backup answers only", "bad");
+  }).catch(() => set("Offline", "bad"));
+})();

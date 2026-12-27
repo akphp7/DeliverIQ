@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 
 BUNDLE_PATH = config.MODEL_DIR / "final_bundle.joblib"
 FALLBACK_PATH = config.MODEL_DIR / "fallback.json"
-MODEL_VERSION = "deliveriq-v2-xgb-cqr"
+MODEL_VERSION = config.MODEL_VERSION
 
 # Longest delivery in the training period: 20.97 km. Trees return one constant
 # beyond it, so neither the ETA nor its range is supported by data there.

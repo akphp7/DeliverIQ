@@ -3,12 +3,15 @@
 One-hot encoding splits "traffic" into traffic_Low, traffic_Jam, ... For a
 human-readable reason we add those SHAP values back into one "traffic"
 contribution (SHAP values are additive, so summing within a group is valid).
+
+XGBoost computes exact TreeSHAP itself, so the shap library is not needed here. It
+pulls in numba and LLVM, which made the server's image larger and its start slower.
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import shap
+import xgboost as xgb
 
 READABLE = {
     "rider_age": "Rider age", "rider_rating": "Rider rating",
@@ -38,14 +41,16 @@ class GroupedShap:
     def __init__(self, pipeline, categorical: list[str]):
         self.pre = pipeline.named_steps["pre"]
         self.model = pipeline.named_steps["model"]
-        self.explainer = shap.TreeExplainer(self.model)
         names = self.pre.get_feature_names_out()
         self.groups = pd.Series([READABLE.get(_raw_name(n, categorical), _raw_name(n, categorical))
                                  for n in names])
-        self.base_value = float(np.ravel(self.explainer.expected_value)[0])
+        # XGBoost's last contribution column is the base value, the same for every order
+        row = xgb.DMatrix(np.zeros((1, len(names))))
+        self.base_value = float(self.model.get_booster().predict(row, pred_contribs=True)[0, -1])
 
     def raw_values(self, X: pd.DataFrame) -> np.ndarray:
-        return self.explainer.shap_values(self.pre.transform(X))
+        x = xgb.DMatrix(np.asarray(self.pre.transform(X)))
+        return self.model.get_booster().predict(x, pred_contribs=True)[:, :-1]
 
     def grouped(self, X: pd.DataFrame) -> pd.DataFrame:
         sv = self.raw_values(X)

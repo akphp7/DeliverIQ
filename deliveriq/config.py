@@ -11,6 +11,7 @@ MODEL_DIR = ROOT / "models" / "v2"
 OUT_DIR = ROOT / "outputs" / "v2"
 SQL_DIR = ROOT / "sql"
 
+MODEL_VERSION = "deliveriq-v2-xgb-cqr"
 RANDOM_STATE = 42
 TEST_SIZE = 0.20          # same as v1, so the random split is identical
 TARGET = "time_taken_min"

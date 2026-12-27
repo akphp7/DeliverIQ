@@ -5,5 +5,5 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    healthCheckPath: /health
+    healthCheckPath: /                # the page opens in seconds; /health waits for the model
     autoDeployTrigger: checksPass     # deploy only when the tests workflow is green

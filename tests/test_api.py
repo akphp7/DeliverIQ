@@ -19,7 +19,8 @@ ORDER = {
 
 @pytest.fixture(scope="module")
 def client():
-    from deliveriq.api.app import app
+    from deliveriq.api.app import app, service
+    service()
     return TestClient(app)
 
 
@@ -165,7 +166,7 @@ def test_many_first_requests_load_the_model_once(monkeypatch):
             loads.append(1)
             time.sleep(0.05)
 
-    monkeypatch.setattr(api, "ETAService", SlowService)
+    monkeypatch.setattr("deliveriq.api.service.ETAService", SlowService)
     api._load.cache_clear()
     try:
         with ThreadPoolExecutor(8) as pool:
@@ -173,3 +174,16 @@ def test_many_first_requests_load_the_model_once(monkeypatch):
     finally:
         api._load.cache_clear()
     assert len(loads) == 1 and len({id(s) for s in services}) == 1
+
+
+def test_page_opens_while_the_model_is_loading(client):
+    """A free host answers visitors with 502 if nothing listens for half a minute."""
+    from deliveriq.api import app as api
+    api._load.cache_clear()
+    try:
+        r = client.get("/health")
+        assert r.status_code == 503 and r.json()["status"] == "starting"
+        assert client.get("/").status_code == 200
+    finally:
+        api.service()
+    assert client.get("/health").json()["status"] == "ok"
